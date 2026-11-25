@@ -1,0 +1,23 @@
+[plugin]
+id = "crowdsec"
+name = "CrowdSec"
+description = "Active bans and recent detections"
+icon = "🛡️"
+api_version = "1.1"
+default_enabled = false
+sends_alerts = false
+
+[permissions]
+required = ["crowdsec.decisions.list"]
+optional = ["crowdsec.alerts.list"]
+
+[compatibility]
+platforms = ["linux"]
+
+[broker.operations."crowdsec.decisions.list"]
+argv = ["/usr/bin/cscli", "decisions", "list", "--type", "ban", "--no-simu", "--limit", "100", "-o", "json"]
+parameters = {}
+
+[broker.operations."crowdsec.alerts.list"]
+argv = ["/usr/bin/cscli", "alerts", "list", "--since", "24h", "--limit", "11", "-o", "json"]
+parameters = {}

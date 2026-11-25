@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lsab-plugin-crowdsec"
+version = "0.1.0"
+description = "CrowdSec summary for Linux Server Admin Bot"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["lsab-api>=1.1,<2"]
+
+[project.entry-points."lsab.plugins"]
+crowdsec = "lsab_crowdsec.plugin:CrowdSecBlock"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+lsab_crowdsec = ["plugin.toml"]
