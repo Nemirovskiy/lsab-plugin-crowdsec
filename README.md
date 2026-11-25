@@ -13,7 +13,7 @@ the system administrator approve the operations for that wheel.
 
 ```sh
 python3 -m pip wheel --no-deps --wheel-dir dist .
-lsab plugins install dist/lsab_plugin_crowdsec-0.1.0-py3-none-any.whl
+lsab plugins install dist/lsab_plugin_crowdsec-0.1.1-py3-none-any.whl
 lsab permissions missing crowdsec
 lsab plugins doctor crowdsec
 lsab plugins enable crowdsec
@@ -22,10 +22,15 @@ lsab plugins apply
 ```
 
 The ban count requires `crowdsec.decisions.list`. Approve `crowdsec.alerts.list`
-to display recent detections. The count covers the non-simulated bans returned
+to display the full recent detection history. If that query is unavailable,
+Summary shows up to 10 active bans with their reasons and any available times.
+The count covers the non-simulated bans returned
 by `cscli decisions list` without `--all`. The decision query is capped at 100
 alert rows. At the cap, the screen labels the count as a lower bound. A manual
 bot process must be restarted to pick up the enabled plugin.
+
+For an existing installation, use `lsab plugins update crowdsec --source <wheel>`.
+Approve the operations for the new wheel and enable the plugin again.
 
 ## Container deployment
 

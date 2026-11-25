@@ -135,6 +135,62 @@ def test_missing_optional_permission_allows_summary_and_doctor():
     assert "Recent detections unavailable" in view
 
 
+@pytest.mark.parametrize("code", ["PERMISSION_DENIED", "TIMEOUT"])
+def test_unavailable_history_shows_ban_reason_and_remaining_time(code):
+    decision = {
+        "type": "ban",
+        "scenario": "crowdsecurity/ssh-bf",
+        "duration": "1h23m44s",
+        "value": "192.0.2.10",
+    }
+    block = make_block(
+        FakeBroker(
+            decisions=[
+                {
+                    "id": 67,
+                    "created_at": "2026-11-25T08:32:00Z",
+                    "decisions": [decision],
+                }
+            ],
+            alerts=BrokerResult(False, "History query failed.", code),
+        )
+    )
+
+    view = block.render().text
+    assert "Active bans: 1" in view
+    assert "Recent detections unavailable" in view
+    assert "Active ban details" in view
+    assert "crowdsecurity/ssh\\-bf" in view
+    assert "08:32" in view
+    assert "1h 23m remaining" in view
+    assert "192.0.2.10" not in view
+    assert ("Full history requires broker approval" in view) == (
+        code == "PERMISSION_DENIED"
+    )
+
+
+def test_fallback_shows_at_most_ten_active_bans():
+    decisions = [
+        make_alert(index) | {"decisions": [{"type": "ban", "duration": "1h"}]}
+        for index in range(1, 12)
+    ]
+    view = (
+        make_block(
+            FakeBroker(
+                decisions=decisions, alerts=BrokerResult(False, "Timed out.", "TIMEOUT")
+            )
+        )
+        .render()
+        .text
+    )
+
+    assert "Active bans: 11" in view
+    assert view.count("•") == 10
+    assert "scenario\\-11" in view
+    assert "scenario\\-01" not in view
+    assert "More active bans are available" in view
+
+
 def test_bad_json_is_diagnosed_without_a_false_zero():
     block = make_block(FakeBroker(decisions=BrokerResult(True, "OK", data="not JSON")))
     assert "Invalid cscli response" in block.dependency_issue()

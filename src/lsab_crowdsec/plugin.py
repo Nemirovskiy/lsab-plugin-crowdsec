@@ -10,7 +10,15 @@ from typing import Generic, TypeVar
 
 from lsab_api import Block, BlockView, PluginContext, PluginMetadata, escape_markdown
 
-from lsab_crowdsec.data import Ban, Bans, Detection, alert_rows, bans, detections
+from lsab_crowdsec.data import (
+    Ban,
+    Bans,
+    Detection,
+    alert_rows,
+    bans,
+    detection_order,
+    detections,
+)
 
 
 DECISIONS = "crowdsec.decisions.list"
@@ -95,27 +103,43 @@ class CrowdSecBlock(Block):
 
     def render(self) -> BlockView:
         snapshot, _ = self._bans()
-        history, _ = self._history()
+        history, history_issue = self._history()
         now = monotonic()
         active = _active_bans(snapshot, now)
-        lines = ["Summary", "", _ban_line(snapshot, active), "", "Recent detections"]
+        lines = ["Summary", "", _ban_line(snapshot, active), ""]
 
         if history is None:
             lines.append("Recent detections unavailable.")
+            if history_issue is None:
+                lines.append(f"Full history requires broker approval for {ALERTS}.")
+            if active:
+                lines.extend(("", "Active ban details"))
+                latest = sorted(
+                    active, key=lambda ban: detection_order(ban.detection), reverse=True
+                )
+                lines.extend(
+                    _detection_line(ban.detection, ban.expires_at, now)
+                    for ban in latest[:HISTORY_SIZE]
+                )
+                if len(active) > HISTORY_SIZE:
+                    lines.append("More active bans are available.")
         elif not history:
+            lines.append("Recent detections")
             lines.append("No recent detections.")
         else:
+            lines.append("Recent detections")
             by_alert = defaultdict[int, list[Ban]](list)
             for ban in active:
-                if ban.alert_id is not None:
-                    by_alert[ban.alert_id].append(ban)
+                if ban.detection.alert_id is not None:
+                    by_alert[ban.detection.alert_id].append(ban)
             for detection in history[:HISTORY_SIZE]:
                 linked = (
                     by_alert.get(detection.alert_id, [])
                     if detection.alert_id is not None
                     else []
                 )
-                lines.append(_detection_line(detection, linked, now))
+                expires_at = linked[0].expires_at if len(linked) == 1 else None
+                lines.append(_detection_line(detection, expires_at, now))
             if len(history) > HISTORY_SIZE:
                 lines.append("More detections are available.")
 
@@ -140,12 +164,12 @@ def _ban_line(snapshot: Bans | None, active: tuple[Ban, ...]) -> str:
     return f"Active bans: {len(active)}"
 
 
-def _detection_line(detection: Detection, linked: list[Ban], now: float) -> str:
+def _detection_line(detection: Detection, expires_at: float | None, now: float) -> str:
     parts = [f"• {detection.reason}"]
     if detection.occurred_at is not None:
         parts.append(detection.occurred_at.strftime("%Y-%m-%d %H:%M %z"))
-    if len(linked) == 1 and linked[0].expires_at is not None:
-        seconds = ceil(linked[0].expires_at - now)
+    if expires_at is not None:
+        seconds = ceil(expires_at - now)
         hours, remainder = divmod(seconds, 3600)
         minutes, seconds = divmod(remainder, 60)
         if hours:

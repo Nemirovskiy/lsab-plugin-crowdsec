@@ -23,7 +23,7 @@ class Detection:
 
 @dataclass(frozen=True)
 class Ban:
-    alert_id: int | None
+    detection: Detection
     expires_at: float | None
 
 
@@ -63,22 +63,25 @@ def _timestamp(value: Any) -> datetime | None:
     return timestamp if timestamp.tzinfo is not None else None
 
 
-def detections(rows: list[dict]) -> tuple[Detection, ...]:
-    items = []
-    for row in rows:
-        reason = row.get("scenario") or row.get("reason")
-        reason = " ".join(reason.split())[:120] if isinstance(reason, str) else ""
-        occurred_at = _timestamp(row.get("created_at")) or _timestamp(
-            row.get("stop_at")
-        )
-        items.append(
-            Detection(_alert_id(row), reason or "Unknown scenario", occurred_at)
-        )
-    items.sort(
-        key=lambda item: (item.occurred_at or _EARLIEST, item.alert_id or 0),
-        reverse=True,
+def _detection(row: dict, *reasons: Any) -> Detection:
+    reason = next(
+        (
+            value
+            for value in (*reasons, row.get("scenario"), row.get("reason"))
+            if isinstance(value, str) and value.strip()
+        ),
+        "Unknown scenario",
     )
-    return tuple(items)
+    occurred_at = _timestamp(row.get("created_at")) or _timestamp(row.get("stop_at"))
+    return Detection(_alert_id(row), " ".join(reason.split())[:120], occurred_at)
+
+
+def detection_order(item: Detection) -> tuple[datetime, int]:
+    return item.occurred_at or _EARLIEST, item.alert_id or 0
+
+
+def detections(rows: list[dict]) -> tuple[Detection, ...]:
+    return tuple(sorted(map(_detection, rows), key=detection_order, reverse=True))
 
 
 def _duration_seconds(value: Any) -> float | None:
@@ -114,5 +117,8 @@ def bans(rows: list[dict], read_at: float, limit: int) -> Bans:
             duration = _duration_seconds(decision.get("duration"))
             if duration is None or duration > 0:
                 expires_at = read_at + duration if duration is not None else None
-                entries.append(Ban(_alert_id(row), expires_at))
+                detection = _detection(
+                    row, decision.get("scenario"), decision.get("reason")
+                )
+                entries.append(Ban(detection, expires_at))
     return Bans(tuple(entries), len(rows) >= limit)
